@@ -1737,7 +1737,7 @@ function drawSquareGate(gx) {
 /* =====================================================================
    BACK AT HOME: Maddie works at her desk until 17:00. Rana can Sleep, Paw,
    Keysmash, Play (toys come out of the crate in order) or Whinge.
-   Half an hour without a cuddle, a pet or a game costs +20 on the borkometer.
+   Half an hour without a cuddle, a pet or a game costs +10 on the borkometer.
    ===================================================================== */
 const DESK_X = 162, DESK_BASE = 112, CHAIR_X = 146;
 const CRATE_X = 94, CRATE_BASE = 104;
@@ -1753,7 +1753,7 @@ function startWork() {
   const toys = g.toys || freshToys();
   const at = h => g.hour + h;
   g.work = { active: false, lastAttention: g.hour, pose: 'type', smash: false, letters: [], john: false,
-             cleaners: [rand(11.2, 13.5), ...(chance(0.6) ? [rand(14, 16.5)] : [])].filter(h => h > g.hour + 0.3),
+             cleaners: [],   // the street cleaner no longer comes by
              johnAt: Math.max(at(0.6), rand(11.5, 15)) };
   g.toys = toys;
   g.phase = 'transit';
@@ -1911,7 +1911,7 @@ function workTick(dt) {
   if (!w.active) return;
   if (g.hour - w.lastAttention >= 0.5) {
     w.lastAttention = g.hour;
-    applyFx({ bork: 20 }, 'Half an hour with no attention');
+    applyFx({ bork: 10 }, 'Half an hour with no attention');
     say('rana', '*sigh*', 1);
   }
   if (g.phase === 'work' && !g.cut) {
@@ -2644,9 +2644,6 @@ const CUTSCENES = [
   { label: 'Dream: London Fields', fn() { startDreamDemo('fields'); } },
   { label: 'John the postman', fn() {
       demo('John the postman', () => { g.hour = 12.2; startWork(); g.cut = null; g.work.active = true; g.maddie.vis = false; Object.assign(g.rana, { x: RUG_X, base: FLOOR_LIVING - 2, pose: 'lie' }); }, () => johnSteps());
-    } },
-  { label: 'The street cleaner', fn() {
-      demo('The street cleaner', () => { g.hour = 13.4; startWork(); g.cut = null; g.work.active = true; g.maddie.vis = false; Object.assign(g.rana, { x: RUG_X, base: FLOOR_LIVING - 2, pose: 'lie' }); }, () => cleanerSteps());
     } },
   { label: 'Ending: borkometer maxed', fn() {
       demo('Ending: borkometer maxed', () => { g.hour = 9.4; g.bork = 100; g.bowl = 'full'; Object.assign(g.rana, { pose: 'stand' }); }, howlSteps());
