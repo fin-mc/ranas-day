@@ -1995,6 +1995,21 @@ function initDream(kind) {
 }
 function dreamPress() { const q = g.dream; if (!q || q.over || g.phase !== 'dream') return; q.hold = true; if (q.ground || q.coyote > 0) { q.vy = -150; q.ground = false; q.coyote = 0; q.jumpT = 0; sfx.snoot(); } }
 function dreamRelease() { if (g.dream) g.dream.hold = false; }
+/* Dyspraxia mode: can be switched on (or off) at any point in a dream.
+   Serengeti: Rana floats in a little hot air balloon, above the hyenas.
+   London Fields: the lime bike is turbocharged and knocks the XL bullies flying.
+   Either way, treats are pulled in as he passes. */
+const BALLOON_Y = 64, BALLOON_TOP = 56;
+function dreamAssist() {
+  const q = g.dream; if (!q || q.over || g.phase !== 'dream') return;
+  audio(); q.assist = !q.assist; actionSig = '';
+  if (q.assist) {
+    q.invuln = 0; q.lives = Math.max(q.lives, 1);
+    if (q.kind === 'serengeti') { q.ground = false; q.vy = -40; caption('Up, up and away! A hot air balloon for Rana', 2.4); status('Dyspraxia mode: Rana floats above the hyenas. Hold Float up to go higher.'); }
+    else { caption('TURBO lime bike! XL bullies, beware', 2.4); status('Dyspraxia mode: the turbo lime bike knocks XL bullies out of the way.'); }
+    sfx.chime();
+  } else status('Dyspraxia mode off. Tap Jump, press space or tap the screen. Hold for a bigger jump.');
+}
 
 function heroBox(q, tight) { const img = IMG[q.d.hero[0]], ix = tight ? Math.round(img.width * 0.26) : 3; return { x: DREAM_X + ix, y: q.y - img.height + (tight ? 7 : 3), w: img.width - 2 * ix, h: img.height - (tight ? 9 : 4) }; }
 function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
@@ -2033,10 +2048,16 @@ function dreamTick(dt) {
   q.invuln = Math.max(0, q.invuln - dt);
   // jumping and landing
   const prev = q.y;
+  const balloon = q.assist && q.kind === 'serengeti';
+  if (balloon) {                                        // drift toward the hover height; hold to rise
+    const target = q.hold ? BALLOON_TOP : BALLOON_Y;
+    q.vy += ((target - q.y) * 6 - q.vy * 3) * dt; q.y += q.vy * dt;
+  } else {
   const grav = (q.vy < 0 && q.hold && q.jumpT < 0.22) ? 250 : 560;
   q.jumpT += dt; q.vy += grav * dt; q.y += q.vy * dt;
+  }
   let landed = false;
-  if (q.vy >= 0) {
+  if (q.vy >= 0 && !balloon) {
     for (const p of q.plats) {
       const px = p.wx - q.scroll;
       if (DREAM_X + 14 > px && DREAM_X + 6 < px + p.w && prev <= p.y + 0.5 && q.y >= p.y) { q.y = p.y; q.vy = 0; landed = true; }
@@ -2053,8 +2074,19 @@ function dreamTick(dt) {
   const hb = heroBox(q), hbT = heroBox(q, true);
   for (const e of q.ents) {
     if (e.type === 'foe') { e.wx -= e.run * dt; e.frame += dt * 8; }
+    if (e.flung) { e.flung.t += dt; e.wx += e.flung.vx * dt; e.flung.y += e.flung.vy * dt; e.flung.vy += 300 * dt; continue; }
     const sx = e.wx - q.scroll;
     if (e.gone) continue;
+    if (e.type === 'foe' && q.assist) {
+      const img = IMG[q.d.foe[0]];
+      const box = { x: sx + 5, y: DREAM_GROUND - img.height + 5, w: img.width - 10, h: img.height - 5 };
+      if (q.kind === 'fields' && overlap(hbT, box)) {    // turbo bike: BONK, off they go
+        e.flung = { t: 0, vx: q.speed + 110, vy: -150, y: 0 }; g.shake = 0.25; sfx.ptoo();
+        q.bonks = (q.bonks || 0) + 1;
+        q.pops.push({ text: 'BONK!', x: sx + 8, y: DREAM_GROUND - img.height - 4, t: 0, color: '#c6f04a' });
+      }
+      continue;
+    }
     if (e.type === 'foe') {
       const img = IMG[q.d.foe[0]];
       const box = { x: sx + 5, y: DREAM_GROUND - img.height + 5, w: img.width - 10, h: img.height - 5 };
@@ -2066,20 +2098,22 @@ function dreamTick(dt) {
       }
     } else {
       const img = IMG[e.g.spr], bob = Math.sin(q.t * 4 + e.wx) * 1.5;
-      if (overlap(hb, { x: sx, y: e.y - img.height + bob, w: img.width, h: img.height })) {
+      const reach = q.assist ? { x: hb.x - 2, y: Math.min(hb.y, 30), w: hb.w + 4, h: DREAM_GROUND + 4 - Math.min(hb.y, 30) } : hb;   // dyspraxia mode pulls treats in
+      if (overlap(reach, { x: sx, y: e.y - img.height + bob, w: img.width, h: img.height })) {
         e.gone = true; q.got[e.g.label] = (q.got[e.g.label] || 0) + 1; sfx.heart();
         q.pops.push({ text: e.g.label, x: sx + 4, y: e.y - img.height - 2, t: 0, color: '#fff2b0' });
         applyFx({ bork: -1 }, e.g.label);
       }
     }
   }
-  q.ents = q.ents.filter(e => e.wx - q.scroll > -40 && !e.gone);
+  q.ents = q.ents.filter(e => e.wx - q.scroll > -40 && e.wx - q.scroll < 260 && !e.gone && !(e.flung && e.flung.t > 2));
   q.plats = q.plats.filter(p => p.wx + p.w - q.scroll > -10);
   if (q.t >= DREAM_LEN) q.over = true;
 }
 function dreamSummary(q) {
   const parts = q.d.goods.map(gd => `${q.got[gd.label] || 0} ${gd.label}`);
   parts.push(`${q.hits} ${q.hits === 1 ? q.d.foeName : q.d.foePlural}`);
+  if (q.bonks) parts.push(`${q.bonks} bonked`);
   return parts.join(' · ');
 }
 function dreamWake() {
@@ -2171,26 +2205,57 @@ function drawDream() {
   for (const e of q.ents) {
     const sx = e.wx - q.scroll;
     if (e.type === 'good') { const img = IMG[e.g.spr], bob = Math.sin(q.t * 4 + e.wx) * 1.5; sprite(e.g.spr, sx, e.y - img.height + bob); }
+    else if (e.flung) {                                 // spinning off the screen
+      const img = IMG[q.d.foe[0]], cx = sx + img.width / 2, cy = DREAM_GROUND - img.height / 2 + e.flung.y;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(e.flung.t * 9); ctx.drawImage(IMG[q.d.foe[0]], -img.width / 2, -img.height / 2); ctx.restore();
+    }
     else { const spr = q.d.foe[Math.floor(e.frame) % 2], img = IMG[spr]; ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(Math.round(sx) + 2, DREAM_GROUND - 1, img.width - 4, 2); sprite(spr, sx, DREAM_GROUND - img.height); }
   }
   // Rana
   const air = !q.ground;
+  if (q.assist && q.kind === 'serengeti') { drawBalloon(q); for (const p of q.pops) text(p.text, p.x, p.y - p.t * 10, 5, p.color, 'center', true, 700); return; }
   const spr = air && q.kind === 'serengeti' ? q.d.jump : q.d.hero[Math.floor(q.t * (q.kind === 'fields' ? 8 : 10)) % 2];
   const img = IMG[spr];
+  if (q.assist && q.kind === 'fields') drawTurbo(q, img);
   if (!(q.invuln > 0 && Math.floor(q.t * 12) % 2)) {
     ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(DREAM_X + 3, DREAM_GROUND - 1, img.width - 6, 2);
     sprite(spr, DREAM_X, q.y - img.height + (air ? 0 : (Math.floor(q.t * 10) % 2)));
   }
   for (const p of q.pops) text(p.text, p.x, p.y - p.t * 10, 5, p.color, 'center', true, 700);
 }
+function drawBalloon(q) {
+  const img = IMG.lion_a, bob = Math.sin(q.t * 2.2) * 1.2, x = DREAM_X, feet = q.y + bob;
+  const cx = x + img.width / 2, cy = feet - img.height - 12;
+  ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(x + 6, DREAM_GROUND - 1, img.width - 12, 2);
+  // ropes
+  ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 0.6; ctx.beginPath();
+  ctx.moveTo(cx - 7, cy + 6); ctx.lineTo(x + 3, feet - 6); ctx.moveTo(cx + 7, cy + 6); ctx.lineTo(x + img.width - 3, feet - 6); ctx.stroke();
+  // envelope: red and yellow stripes
+  ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy, 9, 10, 0, 0, Math.PI * 2); ctx.clip();
+  for (let i = -3; i <= 3; i++) { ctx.fillStyle = i % 2 ? '#f2c23c' : '#d8452e'; ctx.beginPath(); ctx.ellipse(cx, cy, Math.abs(i) * 3 + 1.5, 10, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#d8452e'; ctx.fillRect(cx - 1.5, cy - 10, 3, 20);
+  ctx.restore();
+  ctx.strokeStyle = '#7a2a1c'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.ellipse(cx, cy, 9, 10, 0, 0, Math.PI * 2); ctx.stroke();
+  rect('#7a2a1c', cx - 3, cy + 9, 6, 2);
+  // Rana the lion in the basket
+  sprite('lion_a', x, feet - img.height - 2);
+  rect('#8a5a2c', x + 2, feet - 8, img.width - 4, 8); rect('#6a4220', x + 2, feet - 8, img.width - 4, 1);
+  for (let i = x + 4; i < x + img.width - 3; i += 3) rect('#6a4220', i, feet - 7, 1, 7);
+}
+function drawTurbo(q, img) {
+  const by = q.y - 6 + (q.ground ? Math.floor(q.t * 10) % 2 : 0), f = Math.floor(q.t * 16) % 3;
+  rect('#ffd23c', DREAM_X - 6 - f, by, 6 + f, 3); rect('#ff7a2a', DREAM_X - 10 - f * 2, by + 1, 5, 2); rect('#fff6c0', DREAM_X - 3, by + 1, 3, 1);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let i = 0; i < 4; i++) { const ly = q.y - img.height + 4 + i * 5, lx = DREAM_X - 14 - ((q.t * 160 + i * 23) % 26); ctx.fillRect(lx, ly, 9, 1); }
+}
 function drawDreamHUD() {
   const q = g.dream;
-  rect('rgba(34,24,19,0.75)', 0, 20, W, 13);
+  rect('rgba(58,13,18,0.78)', 0, 20, W, 13);
   for (let i = 0; i < 3; i++) { ctx.globalAlpha = i < q.lives ? 1 : 0.25; sprite('heart', 5 + i * 9, 23); ctx.globalAlpha = 1; }
   text(q.d.goods.map(gd => `${gd.label}: ${q.got[gd.label] || 0}`).join('   '), 36, 30, 6, '#fff2b0', 'left', true, 700);
   const k = Math.min(1, q.t / DREAM_LEN);
   rect('#4a372b', W - 56, 25, 50, 4); rect('#b8a6e8', W - 56, 25, Math.round(50 * (1 - k)), 4);
-  text('dream', W - 58, 30, 5, '#c8b398', 'right', false);
+  text(q.assist ? (q.kind === 'serengeti' ? 'balloon' : 'TURBO') : 'dream', W - 58, 30, 5, q.assist ? '#c6f04a' : '#dcbcb2', 'right', false);
   if (q.over) {
     const a = clamp(q.overT / 0.4, 0, 1);
     ctx.globalAlpha = a;
@@ -2676,7 +2741,7 @@ function choices() {
     { label: 'Dream of the Serengeti', fn: () => dreamStart('serengeti') },
     { label: 'Dream of London Fields', fn: () => dreamStart('fields') },
   ];
-  if (g.phase === 'dream') return g.dream && !g.dream.over ? [{ label: 'Jump', hold: true, fn: dreamPress }] : [];
+  if (g.phase === 'dream') return g.dream && !g.dream.over ? [{ label: g.dream.kind === 'serengeti' && g.dream.assist ? 'Float up' : 'Jump', hold: true, fn: dreamPress }, { label: g.dream.assist ? 'Dyspraxia mode: ON' : 'Dyspraxia mode', fn: dreamAssist }] : [];
   if (g.phase === 'work') return [
     { label: 'Sleep', fn: () => { if (g.phase === 'work' && !g.cut) { g.phase = 'sleepChoice'; status('Rana settles down for a nap. What does he dream of?'); } } },
     { label: 'Paw', fn: () => workAct('paw') },
