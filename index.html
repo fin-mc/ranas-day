@@ -1753,7 +1753,7 @@ function startWork() {
   const toys = g.toys || freshToys();
   const at = h => g.hour + h;
   g.work = { active: false, lastAttention: g.hour, pose: 'type', smash: false, letters: [], john: false,
-             cleaners: [],   // the street cleaner no longer comes by
+             cleaners: [rand(11.2, 13.5), ...(chance(0.6) ? [rand(14, 16.5)] : [])].filter(h => h > g.hour + 0.3),
              johnAt: Math.max(at(0.6), rand(11.5, 15)) };
   g.toys = toys;
   g.phase = 'transit';
@@ -1883,7 +1883,7 @@ function cleanerCut() { g.phase = 'transit'; runCut(cleanerSteps(), workDone); }
 function cleanerSteps() {
   const r = g.rana;
   return [
-    { d: 2.0, enter() { g.vrrr = 0; sfx.noise(); setTimeout(() => sfx.noise(), 500); applyFx({ bork: 30 }, 'The street cleaner'); }, tick(dt) { g.vrrr += dt; g.shake = 0.1; } },
+    { d: 2.0, enter() { g.vrrr = 0; sfx.noise(); setTimeout(() => sfx.noise(), 500); applyFx({ bork: 15 }, 'The street cleaner'); }, tick(dt) { g.vrrr += dt; g.shake = 0.1; } },
     { d: 1.6, enter() { r.pose = 'stand'; say('rana', 'BORK BORK BORK', 1.4, '#c4382a'); sfx.bark(); g.shake = 0.4; applyFx({ tether: -25 }, 'Rana barks at the street cleaner'); say('maddie', 'RANA!', 1.2); } },
     { d: 0.4, enter() { g.vrrr = undefined; r.pose = 'lie'; } },
   ];
@@ -2644,6 +2644,9 @@ const CUTSCENES = [
   { label: 'Dream: London Fields', fn() { startDreamDemo('fields'); } },
   { label: 'John the postman', fn() {
       demo('John the postman', () => { g.hour = 12.2; startWork(); g.cut = null; g.work.active = true; g.maddie.vis = false; Object.assign(g.rana, { x: RUG_X, base: FLOOR_LIVING - 2, pose: 'lie' }); }, () => johnSteps());
+    } },
+  { label: 'The street cleaner', fn() {
+      demo('The street cleaner', () => { g.hour = 13.4; startWork(); g.cut = null; g.work.active = true; g.maddie.vis = false; Object.assign(g.rana, { x: RUG_X, base: FLOOR_LIVING - 2, pose: 'lie' }); }, () => cleanerSteps());
     } },
   { label: 'Ending: borkometer maxed', fn() {
       demo('Ending: borkometer maxed', () => { g.hour = 9.4; g.bork = 100; g.bowl = 'full'; Object.assign(g.rana, { pose: 'stand' }); }, howlSteps());
